@@ -88,7 +88,7 @@
   --shadow-lg: 0 18px 52px rgba(0,0,0,.32);
 
   /* ── Centerpiece display (preserved verbatim from the verified layout) ── */
-  --display-title:  clamp(36px, 7vw, 62px);
+  --display-title:  clamp(52px, 10vw, 96px);
   --display-letter: clamp(88px, 14vmin, 190px);
   --display-number: clamp(110px, 18vmin, 250px);
 }
