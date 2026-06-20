@@ -1,0 +1,12 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "bingo-static",
+      "runtimeExecutable": "python",
+      "runtimeArgs": ["server.py"],
+      "port": 5501,
+      "autoPort": true
+    }
+  ]
+}

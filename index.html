@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Bingo · Isa &amp; Bonella 2026</title>
+  <link rel="stylesheet" href="style.css?v=3"/>
+</head>
+<body>
+
+  <!-- fixed background: drift stars + comets (populated by JS) -->
+  <div id="bg" aria-hidden="true"></div>
+
+  <!-- fixed burst layer for number-draw particles -->
+  <div id="burst-layer" aria-hidden="true"></div>
+
+  <!-- ── header ── -->
+  <header>
+    <div id="header-badge" style="display:inline-flex;align-items:center;gap:var(--space-3);background:rgba(139,154,43,.12);border-radius:var(--radius-pill);padding:var(--space-1) var(--space-4);margin-bottom:var(--space-2);">
+      <span id="badge-star-l"></span>
+      <span style="font-family:var(--font-ui);font-weight:800;font-size:var(--text-sm);letter-spacing:var(--ls-4);color:var(--color-olive);text-transform:uppercase;">
+        Celebração de Aniversário · 2026
+      </span>
+      <span id="badge-star-r"></span>
+    </div>
+    <div id="title-letters"></div>
+    <p style="font-family:var(--font-ui);font-weight:800;font-size:var(--text-sm);letter-spacing:var(--ls-3);color:var(--color-dark);margin-top:3px;text-transform:uppercase;">
+      Isa &amp; Bonella · 20 de Junho · Casa do Dudu
+    </p>
+  </header>
+
+  <!-- ── main layout ── -->
+  <main>
+
+    <!-- col 1: sorteador -->
+    <section id="col-draw" aria-label="Sorteador">
+      <div id="display"></div>
+      <button id="btn-draw" class="draw-btn" data-action="draw"
+        style="width:100%;padding:var(--space-4);font-family:var(--font-display);font-size:clamp(17px,3.3vw,22px);letter-spacing:var(--ls-1);color:var(--color-white);border:none;border-radius:var(--radius-lg);cursor:pointer;background:var(--color-red);box-shadow:0 6px 22px rgba(204,17,34,.4);">
+        🎲 Sortear Número
+      </button>
+      <div class="draw-meta" aria-label="Resumo do sorteio">
+        <div id="last-nums"></div>
+        <div id="stats-reset"></div>
+      </div>
+    </section>
+
+    <!-- col 2: quadro de números -->
+    <section id="col-board" aria-label="Quadro de números">
+      <div style="background:var(--surface-card);border-radius:var(--radius-lg);padding:var(--space-3);box-shadow:var(--shadow-md);">
+        <div style="font-family:var(--font-ui);font-weight:800;font-size:var(--text-xs);letter-spacing:var(--ls-3);color:var(--color-muted-soft);text-transform:uppercase;margin-bottom:var(--space-2);text-align:center;">
+          Quadro de Números
+        </div>
+        <div id="board-headers" style="display:grid;grid-template-columns:repeat(5,1fr);gap:3px;margin-bottom:var(--space-1);"></div>
+        <div id="board" style="display:grid;grid-template-columns:repeat(5,1fr);gap:3px;overflow:visible;"></div>
+        <div style="margin-top:var(--space-2);display:flex;gap:var(--space-2);justify-content:center;flex-wrap:wrap;">
+          <div style="display:flex;align-items:center;gap:var(--space-1);">
+            <div style="width:9px;height:9px;border-radius:3px;background:var(--color-gold);border:1px solid var(--color-gold-dark);"></div>
+            <span style="font-family:var(--font-ui);font-weight:700;font-size:var(--text-2xs);color:var(--color-muted);">Atual</span>
+          </div>
+          <div style="display:flex;align-items:center;gap:var(--space-1);">
+            <div style="width:9px;height:9px;border-radius:3px;background:var(--color-olive);border:1px solid var(--color-olive-dim);"></div>
+            <span style="font-family:var(--font-ui);font-weight:700;font-size:var(--text-2xs);color:var(--color-muted);">Chamado</span>
+          </div>
+          <div style="display:flex;align-items:center;gap:var(--space-1);">
+            <div style="width:9px;height:9px;border-radius:3px;background:var(--surface-pending);border:1px solid var(--color-cell-pending);"></div>
+            <span style="font-family:var(--font-ui);font-weight:700;font-size:var(--text-2xs);color:var(--color-muted);">Pendente</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- col 3: prêmios -->
+    <section id="col-prizes" aria-label="Prêmios">
+      <div id="prizes" style="background:var(--surface-card);border-radius:var(--radius-lg);padding:var(--space-4);box-shadow:var(--shadow-md);"></div>
+    </section>
+
+  </main>
+
+  <!-- ── modals ── -->
+  <div id="tie-modal" role="dialog" aria-modal="true" aria-label="Desempate"></div>
+
+  <!-- ── settings drawer ── -->
+  <button id="btn-settings" data-action="toggle-drawer" aria-label="Configurações" title="Configurações">⚙</button>
+  <div id="drawer-overlay" data-action="close-drawer"></div>
+  <aside id="drawer" role="dialog" aria-modal="true" aria-label="Configurações"></aside>
+
+  <script src="audio.js?v=3" defer></script>
+  <script src="script.js?v=4" defer></script>
+</body>
+</html>
