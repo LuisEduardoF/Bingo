@@ -330,7 +330,7 @@ main {
 
 #col-board .bn { width: 100% !important; }
 
-#col-prizes {
+#col-tiebreaker {
   grid-column: 3;
   grid-row: 1;
   width: 100%;
@@ -346,7 +346,7 @@ main {
   }
   #col-draw  { grid-column: 1 / -1; grid-row: 1; width: min(100%, 780px); }
   #col-board { grid-column: 1; grid-row: 2; align-self: flex-start; }
-  #col-prizes { grid-column: 2; grid-row: 2; align-self: flex-start; }
+  #col-tiebreaker { grid-column: 2; grid-row: 2; align-self: flex-start; }
 }
 
 /* ── phone: single column, number first ── */
@@ -354,7 +354,7 @@ main {
   main { grid-template-columns: minmax(0, 640px); }
   #col-draw   { grid-column: 1; grid-row: auto; }
   #col-board  { grid-column: 1; grid-row: auto; }
-  #col-prizes { grid-column: 1; grid-row: auto; }
+  #col-tiebreaker { grid-column: 1; grid-row: auto; }
   .draw-card { border-radius: var(--radius-xl); }
   .draw-meta { flex-direction: column; }
   #stats-reset { width: min(100%, 360px); flex-basis: auto; }

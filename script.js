@@ -9,7 +9,6 @@ const shuffle = arr => {
   return a;
 };
 const colOf = n => n <= 15 ? "B" : n <= 30 ? "I" : n <= 45 ? "N" : n <= 60 ? "G" : "O";
-const pillLabel = p => p.kind === "row" ? `${p.idx + 1}` : p.kind === "col" ? COL_LTRS[p.idx] : "🏆";
 
 function starSvgStr(size, color, opacity = 1, rotate = 0) {
   const pts = Array.from({ length: 10 }, (_, i) => {
@@ -127,44 +126,6 @@ const SHOOT = Array.from({ length: 12 }, (_, i) => ({
 const COLS = [{ lo: 1, hi: 15 }, { lo: 16, hi: 30 }, { lo: 31, hi: 45 }, { lo: 46, hi: 60 }, { lo: 61, hi: 75 }];
 const COL_LTRS = ["B", "I", "N", "G", "O"];
 
-const ROW_PRIZES = [0, 1, 2, 3, 4].map(r => ({
-  id: `row${r + 1}`, title: `Linha ${r + 1}`, detail: `Complete a ${r + 1}ª linha`,
-  kind: "row", idx: r, activeColor: C.olive,
-  bg: "#EEF3E0", border: C.olive, textColor: C.oliveDim, badge: null,
-}));
-
-const COL_PRIZES = [0, 1, 2, 3, 4].map(c => {
-  if (c === 0) return {
-    id: "colB", title: "Coluna B", detail: "Presente especial da Bonella",
-    kind: "col", idx: 0, activeColor: C.red, bg: "#FEF0F0", border: C.red, textColor: C.red,
-    badge: { label: "🎁 Bonella", bg: C.red, text: "#fff" }
-  };
-  if (c === 1) return {
-    id: "colI", title: "Coluna I", detail: "Presente especial da Isa",
-    kind: "col", idx: 1, activeColor: C.goldDark, bg: "#FFFAE8", border: C.gold, textColor: "#7A6010",
-    badge: { label: "🎁 Isa", bg: C.gold, text: "#5A4008" }
-  };
-  const L = COL_LTRS[c];
-  return {
-    id: `col${L}`, title: `Coluna ${L}`, detail: `Complete a coluna ${L}`,
-    kind: "col", idx: c, activeColor: C.olive, bg: "#EEF3E0", border: C.olive,
-    textColor: C.oliveDim, badge: null
-  };
-});
-
-const FULL_PRIZE = {
-  id: "cartela", title: "Cartela Fechada", detail: "Complete os 25 números",
-  kind: "full", idx: null, activeColor: C.gold, bg: C.dark, border: C.gold, textColor: C.gold,
-  badge: { label: "🏆 Prêmio Maior", bg: C.gold, text: C.dark }
-};
-
-const PRIZES = [...ROW_PRIZES, ...COL_PRIZES, FULL_PRIZE];
-const PRIZE_GROUPS = [
-  { label: "Linhas",  items: ROW_PRIZES },
-  { label: "Colunas", items: COL_PRIZES },
-  { label: "Cartela", items: [FULL_PRIZE] },
-];
-
 // Uma cor por vencedor (ciclam se houver mais nomes que cores).
 const WHEEL_COLORS = ["#CC1122", "#1368CE", "#D4AF37", "#7A3FA0", "#D89E00", "#26890C", "#E0529C", "#0FB5C4", "#8B5A2B", "#5F6E1A"];
 const RETRY_COLOR = "#0E7A3A";   // verde "casa" para a casa "Tente de novo"
@@ -194,16 +155,13 @@ const state = {
   bag: shuffle(range(1, 75)),
   dispNum: null,
   drawing: false,
-  pWin: Object.fromEntries(PRIZES.map(p => [p.id, []])),
-  pLocked: Object.fromEntries(PRIZES.map(p => [p.id, false])),  // prêmio confirmado/bloqueado
+  players: [],   // nomes empatados aguardando desempate
   tie: null,
   showDrawer: false,
-  selGroupIdx: 0,
-  selPrizeId: ROW_PRIZES[0].id,
 };
 
-// pInp lives outside state so keystrokes don't trigger re-render (and lose focus)
-const pInp = Object.fromEntries(PRIZES.map(p => [p.id, ""]));
+// playerInput lives outside state so keystrokes don't trigger re-render (and lose focus)
+let playerInput = "";
 
 // transient flags (not persisted, not in render-state)
 let confirmingReset = false;
@@ -223,10 +181,7 @@ function saveState() {
       called: state.called,
       bag: state.bag,
       dispNum: state.dispNum,
-      pWin: state.pWin,
-      pLocked: state.pLocked,
-      selGroupIdx: state.selGroupIdx,
-      selPrizeId: state.selPrizeId,
+      players: state.players,
     }));
   } catch (e) { /* private mode / quota — ignore */ }
 }
@@ -239,10 +194,7 @@ function loadState() {
     if (Array.isArray(data.called)) state.called = data.called;
     if (Array.isArray(data.bag)) state.bag = data.bag;
     if ("dispNum" in data) state.dispNum = data.dispNum;
-    if (data.pWin) state.pWin = Object.fromEntries(PRIZES.map(p => [p.id, Array.isArray(data.pWin[p.id]) ? data.pWin[p.id] : []]));
-    if (data.pLocked) state.pLocked = Object.fromEntries(PRIZES.map(p => [p.id, !!data.pLocked[p.id]]));
-    if (typeof data.selGroupIdx === "number") state.selGroupIdx = data.selGroupIdx;
-    if (typeof data.selPrizeId === "string" && PRIZES.some(p => p.id === data.selPrizeId)) state.selPrizeId = data.selPrizeId;
+    if (Array.isArray(data.players)) state.players = data.players.filter(p => typeof p === "string");
   } catch (e) { /* corrupt data — ignore, use defaults */ }
 }
 
@@ -496,147 +448,54 @@ function renderBoard() {
   }
 }
 
-// ── F: HTML builder helpers ───────────────────────────────────────────────────
-function miniBoardHtml(kind, idx, activeColor, cs = 5) {
-  const active = (r, c) => kind === "row" ? r === idx : kind === "col" ? c === idx : true;
-  let h = "";
-  if (kind === "col") {
-    h += `<div style="display:grid;grid-template-columns:repeat(5,${cs}px);gap:2px;margin-bottom:2px;">`;
-    COL_LTRS.forEach((l, i) => {
-      h += `<div style="font-size:5px;font-family:var(--font-ui);font-weight:900;text-align:center;color:${i === idx ? activeColor : "#DDD"};">${l}</div>`;
-    });
-    h += `</div>`;
-  }
-  h += `<div style="display:grid;grid-template-columns:repeat(5,${cs}px);gap:2px;">`;
-  for (let k = 0; k < 25; k++) {
-    const r = Math.floor(k / 5), c = k % 5;
-    h += `<div style="width:${cs}px;height:${cs}px;border-radius:2px;background:${active(r, c) ? activeColor : "var(--border-pending)"};"></div>`;
-  }
-  h += `</div>`;
-  return h;
-}
+// ── F: Tiebreaker panel ───────────────────────────────────────────────────────
+function renderTiebreaker() {
+  const el = document.getElementById("tiebreaker");
+  const players = state.players;
+  const canDecide = players.length >= 2;
+  const exactlyTwo = players.length === 2;
+  const hasInput = playerInput.trim().length > 0;
 
-function prizeCardHtml(p, winners, inputVal, locked) {
-  const cs = 8;
+  // header
+  let h = `<div style="display:flex;align-items:center;justify-content:center;gap:var(--space-2);margin-bottom:var(--space-1);">
+    ${starSvgStr(13, C.gold)}
+    <span style="font-family:var(--font-ui);font-weight:800;font-size:var(--text-xs);letter-spacing:var(--ls-3);color:var(--color-muted-soft);text-transform:uppercase;">Desempate</span>
+    ${starSvgStr(13, C.gold)}
+  </div>
+  <div style="text-align:center;font-family:var(--font-ui);font-weight:700;font-size:var(--text-sm);color:var(--color-muted);line-height:1.35;margin-bottom:var(--space-3);">Adicione quem empatou e escolha como decidir.</div>`;
 
-  // ── Estado CONFIRMADO (bloqueado): card amarelo, nome fixo, sem edição ──
-  if (locked) {
-    const winner = winners[0] || "";
-    return `<div style="background:linear-gradient(135deg,#FFF1B8,var(--color-yellow));border:3px solid ${C.gold};border-radius:var(--radius-md);padding:var(--space-3);box-shadow:0 4px 16px rgba(212,175,55,.45);">
-      <div style="display:flex;align-items:flex-start;gap:var(--space-2);margin-bottom:var(--space-3);">
-        <div style="flex-shrink:0;margin-top:2px;">${miniBoardHtml(p.kind, p.idx, p.activeColor, cs)}</div>
-        <div style="flex:1;min-width:0;">
-          <div style="font-family:var(--font-display);font-size:var(--text-md);color:var(--color-gold-ink);line-height:1.15;">${p.title}</div>
-          <div style="display:inline-block;margin-top:var(--space-1);background:${C.olive};color:var(--color-white);font-family:var(--font-display);font-size:var(--text-xs);padding:2px 9px;border-radius:var(--radius-pill);">✓ Confirmado</div>
-        </div>
-      </div>
-      <div style="display:flex;align-items:center;gap:var(--space-2);background:rgba(255,255,255,.55);border:2px solid ${C.gold};border-radius:var(--radius-sm);padding:var(--space-3) var(--space-3);">
-        <span style="font-size:var(--text-3xl);line-height:1;">🏆</span>
-        <div style="min-width:0;">
-          <div style="font-family:var(--font-ui);font-weight:800;font-size:var(--text-2xs);letter-spacing:var(--ls-2);color:${C.goldDark};text-transform:uppercase;">Ganhador</div>
-          <div style="font-family:var(--font-display);font-size:var(--text-2xl);color:var(--color-gold-ink);line-height:1.15;word-break:break-word;">${escHtml(winner)}</div>
-        </div>
-      </div>
-    </div>`;
-  }
+  // name input (✓ stays clickable; addPlayer ignores empty input → no focus loss on keystroke)
+  h += `<div style="display:flex;gap:var(--space-1);margin-bottom:var(--space-3);">
+    <input data-player-input value="${escHtml(playerInput)}" placeholder="Nome…"
+      style="flex:1;min-width:0;padding:7px 9px;font-family:var(--font-ui);font-size:var(--text-sm);border:1.5px solid ${C.olive};border-radius:var(--radius-xs);background:rgba(255,255,255,.85);outline:none;color:${C.dark};"/>
+    <button data-action="add-player" aria-label="Adicionar nome"
+      style="padding:6px 11px;font-family:var(--font-display);font-size:var(--text-md);background:${hasInput ? C.olive : "var(--color-disabled)"};color:var(--color-white);border:none;border-radius:var(--radius-xs);cursor:pointer;">✓</button>
+  </div>`;
 
-  // ── Estado de edição (rascunho): adicionar/remover nomes ──
-  // Botão "Confirmar" no canto superior direito do card (só com exatamente 1 ganhador).
-  const oneWinner = winners.length === 1;
-  const cornerConfirm = oneWinner
-    ? `<button data-action="confirm-prize" data-prize="${p.id}" title="Confirmar ganhador"
-        style="position:absolute;top:8px;right:8px;z-index:2;padding:7px 12px;font-family:var(--font-display);font-size:var(--text-sm);background:${C.olive};color:var(--color-white);border:none;border-radius:var(--radius-sm);cursor:pointer;box-shadow:0 3px 10px rgba(139,154,43,.45);white-space:nowrap;">🏆 Confirmar</button>`
-    : "";
-
-  let h = `<div style="position:relative;background:${p.bg};border:2px solid ${p.border};border-radius:var(--radius-md);padding:var(--space-3);">
-    ${cornerConfirm}
-    <div style="display:flex;align-items:flex-start;gap:var(--space-2);margin-bottom:var(--space-2);">
-      <div style="flex-shrink:0;margin-top:2px;">${miniBoardHtml(p.kind, p.idx, p.activeColor, cs)}</div>
-      <div style="flex:1;min-width:0;${oneWinner ? "padding-right:96px;" : ""}">
-        <div style="font-family:var(--font-display);font-size:var(--text-md);color:${p.textColor};line-height:1.15;">${p.title}</div>
-        <div style="font-family:var(--font-ui);font-weight:700;font-size:var(--text-xs);color:${p.textColor};opacity:.75;line-height:1.3;">${p.detail}</div>`;
-  if (p.badge) {
-    h += `<div style="display:inline-block;margin-top:3px;background:${p.badge.bg};color:${p.badge.text};font-family:var(--font-display);font-size:var(--text-xs);padding:2px 7px;border-radius:var(--radius-pill);">${p.badge.label}</div>`;
-  }
-  h += `</div></div>`;
-
-  if (winners.length > 0) {
-    h += `<div style="display:flex;flex-wrap:wrap;gap:var(--space-1);margin-bottom:var(--space-2);">`;
-    winners.forEach(w => {
-      h += `<span style="display:inline-flex;align-items:center;gap:3px;background:${p.activeColor};color:var(--color-white);font-family:var(--font-ui);font-weight:800;font-size:var(--text-sm);padding:2px 7px;border-radius:var(--radius-pill);">
-        ${escHtml(w)}
-        <button data-action="remove-winner" data-prize="${p.id}" data-name="${escHtml(w)}" style="background:none;border:none;cursor:pointer;color:rgba(255,255,255,.75);font-size:var(--text-sm);padding:0;line-height:1;">✕</button>
+  // name chips
+  if (players.length > 0) {
+    h += `<div style="display:flex;flex-wrap:wrap;gap:var(--space-1);margin-bottom:var(--space-4);">`;
+    players.forEach(p => {
+      h += `<span style="display:inline-flex;align-items:center;gap:3px;background:${C.olive};color:var(--color-white);font-family:var(--font-ui);font-weight:800;font-size:var(--text-sm);padding:2px 9px;border-radius:var(--radius-pill);">
+        ${escHtml(p)}
+        <button data-action="remove-player" data-name="${escHtml(p)}" aria-label="Remover ${escHtml(p)}" style="background:none;border:none;cursor:pointer;color:rgba(255,255,255,.75);font-size:var(--text-sm);padding:0;line-height:1;">✕</button>
       </span>`;
     });
     h += `</div>`;
+  } else {
+    h += `<div style="text-align:center;font-family:var(--font-ui);font-weight:700;font-size:var(--text-xs);color:var(--color-muted-soft);margin-bottom:var(--space-4);">Nenhum nome ainda.</div>`;
   }
 
-  h += `<div style="display:flex;gap:var(--space-1);">
-    <input data-prize-input="${p.id}" value="${escHtml(inputVal)}" placeholder="Ganhador…"
-      style="flex:1;min-width:0;padding:5px 8px;font-family:var(--font-ui);font-size:var(--text-sm);border:1.5px solid ${p.border};border-radius:var(--radius-xs);background:rgba(255,255,255,.85);outline:none;color:${C.dark};"/>
-    <button data-action="add-winner" data-prize="${p.id}" ${!inputVal.trim() ? "disabled" : ""}
-      style="padding:5px 9px;font-family:var(--font-display);font-size:var(--text-md);background:${inputVal.trim() ? p.activeColor : "var(--color-disabled)"};color:var(--color-white);border:none;border-radius:var(--radius-xs);cursor:${inputVal.trim() ? "pointer" : "default"};">✓</button>
-  </div>`;
-
-  // (Confirmar agora é o botão no canto superior direito do card — ver cornerConfirm.)
-
-  // Com 2+ nomes: primeiro desempata (reduz para 1) e só então confirma.
-  if (winners.length >= 2) {
-    h += `<button data-action="start-tie" data-prize="${p.id}" style="width:100%;margin-top:var(--space-2);padding:7px;font-family:var(--font-display);font-size:var(--text-sm);background:${C.gold};color:var(--color-gold-ink);border:none;border-radius:var(--radius-xs);cursor:pointer;box-shadow:0 2px 8px rgba(212,175,55,.35);">⚖️ Desempatar (${winners.length} empatados)</button>`;
+  // decide buttons (only with 2+ names)
+  if (canDecide) {
+    h += `<div style="font-family:var(--font-ui);font-weight:800;font-size:var(--text-2xs);letter-spacing:var(--ls-2);color:var(--color-muted-soft);text-transform:uppercase;text-align:center;margin-bottom:var(--space-2);">Como decidir?</div>`;
+    h += `<button data-action="start-tie" data-mode="wheel" style="width:100%;padding:15px;font-family:var(--font-display);font-size:var(--text-xl);background:${C.red};color:var(--color-white);border:none;border-radius:var(--radius-lg);cursor:pointer;box-shadow:0 4px 14px rgba(204,17,34,.35);${exactlyTwo ? "margin-bottom:var(--space-2);" : ""}">🎡 Roleta da Sorte</button>`;
+    if (exactlyTwo) {
+      h += `<button data-action="start-tie" data-mode="coin" style="width:100%;padding:15px;font-family:var(--font-display);font-size:var(--text-xl);background:${C.gold};color:var(--color-gold-ink);border:none;border-radius:var(--radius-lg);cursor:pointer;box-shadow:0 4px 14px rgba(212,175,55,.4);">🪙 Cara ou Coroa</button>`;
+    }
+  } else {
+    h += `<div style="text-align:center;font-family:var(--font-ui);font-weight:700;font-size:var(--text-xs);color:var(--color-muted);background:var(--surface-olive-faint);border-radius:var(--radius-sm);padding:var(--space-3);">Adicione pelo menos 2 nomes para desempatar.</div>`;
   }
-
-  h += `</div>`;
-  return h;
-}
-
-function renderPrizes() {
-  const el = document.getElementById("prizes");
-  const { selGroupIdx, selPrizeId, pWin, pLocked } = state;
-  const selGroup = PRIZE_GROUPS[selGroupIdx];
-  const selPrize = PRIZES.find(p => p.id === selPrizeId) ?? PRIZES[0];
-
-  let h = `<div style="display:flex;align-items:center;justify-content:center;gap:var(--space-2);margin-bottom:var(--space-3);">
-    ${starSvgStr(13, C.gold)}
-    <span style="font-family:var(--font-ui);font-weight:800;font-size:var(--text-xs);letter-spacing:var(--ls-3);color:var(--color-muted-soft);text-transform:uppercase;">Prêmios</span>
-    ${starSvgStr(13, C.gold)}
-  </div>`;
-
-  // group tabs
-  h += `<div role="tablist" style="display:flex;gap:var(--space-2);margin-bottom:var(--space-3);">`;
-  PRIZE_GROUPS.forEach((g, gi) => {
-    const sel = gi === selGroupIdx;
-    h += `<button role="tab" aria-selected="${sel}" data-action="pick-tab" data-value="${gi}"
-      style="flex:1;padding:9px 0;font-family:var(--font-display);font-size:var(--text-md);border-radius:var(--radius-sm);border:none;cursor:pointer;transition:background .15s;background:${sel ? C.olive : "var(--surface-olive-faint)"};color:${sel ? "var(--color-white)" : C.oliveDim};">${g.label}</button>`;
-  });
-  h += `</div>`;
-
-  // prize pills
-  if (selGroup.items.length > 1) {
-    h += `<div style="display:flex;flex-wrap:wrap;gap:var(--space-2);margin-bottom:var(--space-3);">`;
-    selGroup.items.forEach(p => {
-      const sel = p.id === selPrizeId;
-      const wc = pWin[p.id].length;
-      const lk = pLocked[p.id];
-      const badge = lk
-        ? `<span style="position:absolute;top:-6px;right:-6px;width:16px;height:16px;border-radius:9px;background:${C.gold};color:var(--color-gold-ink);font-size:var(--text-xs);font-weight:900;display:flex;align-items:center;justify-content:center;box-shadow:0 1px 3px rgba(0,0,0,.3);">✓</span>`
-        : wc > 0
-          ? `<span style="position:absolute;top:-6px;right:-6px;min-width:16px;height:16px;padding:0 3px;border-radius:9px;background:${C.red};color:var(--color-white);font-size:var(--text-2xs);font-family:var(--font-ui);font-weight:900;display:flex;align-items:center;justify-content:center;box-shadow:0 1px 3px rgba(0,0,0,.3);">${wc}</span>`
-          : "";
-      h += `<button data-action="pick-prize" data-value="${p.id}" aria-label="${p.title}"
-        style="position:relative;min-width:42px;padding:8px 13px;border-radius:var(--radius-sm);cursor:pointer;font-family:var(--font-display);font-size:var(--text-lg);border:2px solid ${sel ? p.activeColor : "var(--border-pill)"};background:${sel ? p.activeColor : "var(--color-white)"};color:${sel ? "var(--color-white)" : C.dark};transition:all .12s;">
-        ${pillLabel(p)}
-        ${badge}
-      </button>`;
-    });
-    h += `</div>`;
-  }
-
-  // prize card
-  h += prizeCardHtml(selPrize, pWin[selPrize.id], pInp[selPrize.id], pLocked[selPrize.id]);
-
-  // summary
-  const delivered = PRIZES.filter(p => pLocked[p.id]).length;
-  h += `<div style="margin-top:var(--space-3);text-align:center;font-family:var(--font-ui);font-weight:800;font-size:var(--text-xs);letter-spacing:var(--ls-1);color:var(--color-muted-soft);text-transform:uppercase;">${delivered} de ${PRIZES.length} prêmios entregues</div>`;
 
   el.innerHTML = h;
 }
@@ -767,7 +626,6 @@ function renderTieModal() {
   if (!tie) { el.style.display = "none"; el.innerHTML = ""; return; }
   el.style.display = "flex";
 
-  const prizeTitle = (PRIZES.find(p => p.id === tie.prizeId) ?? {}).title ?? "";
   const [a, b] = tie.players;
   const decided = tie.coinWinner || tie.wheelWinner;
 
@@ -788,7 +646,7 @@ function renderTieModal() {
     el.innerHTML = shell(`
       <div style="font-size:30px;margin-bottom:6px;">⚖️</div>
       <div style="font-family:var(--font-display);font-size:var(--text-2xl);color:${C.dark};margin-bottom:3px;">Empate!</div>
-      <div style="font-family:var(--font-ui);font-weight:700;font-size:var(--text-sm);color:var(--color-muted);margin-bottom:20px;">${namesLabel} empataram em "${escHtml(prizeTitle)}". Como decidir?</div>
+      <div style="font-family:var(--font-ui);font-weight:700;font-size:var(--text-sm);color:var(--color-muted);margin-bottom:20px;">${namesLabel} empataram. Como decidir?</div>
       <div style="display:flex;flex-direction:column;gap:11px;">
         <button data-action="pick-mode" data-value="wheel" style="padding:16px;font-family:var(--font-display);font-size:var(--text-xl);background:${C.red};color:var(--color-white);border:none;border-radius:var(--radius-lg);cursor:pointer;box-shadow:0 4px 14px rgba(204,17,34,.35);">🎡 Roleta da Sorte</button>
         ${onlyTwo ? `<button data-action="pick-mode" data-value="coin" style="padding:16px;font-family:var(--font-display);font-size:var(--text-xl);background:${C.gold};color:var(--color-gold-ink);border:none;border-radius:var(--radius-lg);cursor:pointer;box-shadow:0 4px 14px rgba(212,175,55,.4);">🪙 Cara ou Coroa</button>` : ""}
@@ -802,7 +660,7 @@ function renderTieModal() {
     let body = `
       <div style="font-size:26px;margin-bottom:4px;">🪙</div>
       <div style="font-family:var(--font-display);font-size:var(--text-xl);color:${C.dark};margin-bottom:2px;">Cara ou Coroa!</div>
-      <div style="font-family:var(--font-ui);font-weight:700;font-size:var(--text-sm);color:var(--color-muted);margin-bottom:16px;">${escHtml(prizeTitle)}</div>
+      <div style="font-family:var(--font-ui);font-weight:700;font-size:var(--text-sm);color:var(--color-muted);margin-bottom:16px;">Quem leva a melhor?</div>
       <div style="margin-bottom:18px;">${coinDisplayHtml(coinPhase, coinResult)}</div>`;
 
     if (coinPhase === "choosing" && !cpick) {
@@ -865,7 +723,7 @@ function renderTieModal() {
 
     let body = `<div style="font-size:26px;margin-bottom:2px;">🎰</div>
       <div style="font-family:var(--font-display);font-size:var(--text-xl);color:${C.dark};margin-bottom:2px;">Roleta da Sorte</div>
-      <div style="font-family:var(--font-ui);font-weight:700;font-size:var(--text-sm);color:var(--color-muted);margin-bottom:14px;">${escHtml(prizeTitle)} · a cor sorteada leva o prêmio</div>
+      <div style="font-family:var(--font-ui);font-weight:700;font-size:var(--text-sm);color:var(--color-muted);margin-bottom:14px;">A cor sorteada vence o desempate</div>
 
       <div id="roleta-stage">
         <div id="roleta-spin" style="${wheelStyle}">${wheelSvgHtml(names)}</div>
@@ -914,7 +772,7 @@ function renderDrawer() {
   const resetBlock = confirmingReset
     ? `<div style="background:var(--surface-red-tint);border:2px solid ${C.red};border-radius:var(--radius-md);padding:var(--space-4);">
         <div style="font-family:var(--font-ui);font-weight:800;font-size:var(--text-md);color:${C.red};line-height:1.4;margin-bottom:var(--space-3);">
-          Tem certeza? Isso apaga <strong>todo o progresso</strong> salvo (números sorteados e ganhadores).
+          Tem certeza? Isso apaga <strong>todo o progresso</strong> salvo (números sorteados e nomes do desempate).
         </div>
         <div style="display:flex;gap:var(--space-2);">
           <button data-action="confirm-reset-cancel" style="flex:1;padding:11px;font-family:var(--font-display);font-size:var(--text-md);background:var(--color-white);color:${C.dark};border:2px solid ${C.dark};border-radius:var(--radius-sm);cursor:pointer;">Cancelar</button>
@@ -980,7 +838,7 @@ function render() {
   renderLastNums();
   renderStats();
   renderBoard();
-  renderPrizes();
+  renderTiebreaker();
   renderTieModal();
   renderDrawer();
 }
@@ -1048,66 +906,52 @@ function announceNumber(num) {
   setTimeout(() => BingoAudio.speak(`${colOf(num)}, ${num}`, { channel: "numberNarrator" }), 480);
 }
 
-// ── Locução: aplausos + voz anunciando o ganhador do prêmio ────────────────────
-function celebrateWinner(name, prizeId) {
+// ── Locução: aplausos + voz anunciando o vencedor do desempate ─────────────────
+function celebrateWinner(name) {
   if (!window.BingoAudio || !name) return;
-  const prize = PRIZES.find(p => p.id === prizeId);
-  const prizeTitle = prize ? prize.title : "";
   BingoAudio.playApplause();
   // Anuncia depois que os aplausos já entraram, para a voz não competir com eles.
-  setTimeout(() => BingoAudio.speak(`Parabéns, ${name}! Ganhou ${prizeTitle}!`, { channel: "winnerNarrator" }), 750);
+  setTimeout(() => BingoAudio.speak(`Parabéns, ${name}!`, { channel: "winnerNarrator" }), 750);
 }
 
 function reset() {
   clearTimers("slotMachine", "coinFlip", "burstCleanup");
   document.getElementById("burst-layer").innerHTML = "";
-  PRIZES.forEach(p => { pInp[p.id] = ""; });
+  playerInput = "";
   confirmingReset = false;
   clearSaved();
   clearLog();
   // setState writes the fresh state back to the backup, so a reload stays clean.
   setState({
     called: [], bag: shuffle(range(1, 75)), dispNum: null, drawing: false,
-    pWin: Object.fromEntries(PRIZES.map(p => [p.id, []])),
-    pLocked: Object.fromEntries(PRIZES.map(p => [p.id, false])),
-    tie: null, showDrawer: false, selGroupIdx: 0, selPrizeId: ROW_PRIZES[0].id,
+    players: [], tie: null, showDrawer: false,
   });
 }
 
-function addWinner(prizeId) {
-  if (state.pLocked[prizeId]) return;             // prêmio confirmado é imutável
-  const name = pInp[prizeId]?.trim();
+function addPlayer() {
+  const name = playerInput.trim();
   if (!name) return;
-  const current = state.pWin[prizeId];
-  if (current.includes(name)) { pInp[prizeId] = ""; renderPrizes(); return; }
-  pInp[prizeId] = "";
-  setState({ pWin: { ...state.pWin, [prizeId]: [...current, name] } });
+  if (state.players.includes(name)) { playerInput = ""; renderTiebreaker(); return; }
+  playerInput = "";
+  setState({ players: [...state.players, name] });
 }
 
-function removeWinner(prizeId, name) {
-  if (state.pLocked[prizeId]) return;             // prêmio confirmado é imutável
-  setState({ pWin: { ...state.pWin, [prizeId]: state.pWin[prizeId].filter(w => w !== name) } });
+function removePlayer(name) {
+  setState({ players: state.players.filter(p => p !== name) });
 }
 
-// Confirma o prêmio: trava o card (fica amarelo), bloqueia edição e celebra.
-function confirmPrize(prizeId) {
-  if (state.pLocked[prizeId]) return;
-  const winners = state.pWin[prizeId] || [];
-  if (winners.length !== 1) return;               // só confirma com exatamente 1 ganhador
-  pInp[prizeId] = "";
-  setState({ pLocked: { ...state.pLocked, [prizeId]: true } });
-  celebrateWinner(winners[0], prizeId);
-}
-
-function startTie(prizeId) {
-  setState({ tie: { prizeId, players: [...state.pWin[prizeId]], mode: "menu" } });
+// Abre o desempate já no modo escolhido (roleta ou cara/coroa); o modal cuida do sorteio.
+function startTie(mode) {
+  if (state.players.length < 2) return;
+  setState({ tie: { players: [...state.players], mode: "menu" } });
+  pickMode(mode);
 }
 
 function backToMenu() {
   clearTimers("coinFlip");
   const t = state.tie;
   if (!t) return;
-  setState({ tie: { prizeId: t.prizeId, players: t.players, mode: "menu" } });
+  setState({ tie: { players: t.players, mode: "menu" } });
 }
 
 function pickMode(mode) {
@@ -1136,7 +980,7 @@ function coinFlip() {
   if (window.BingoAudio) BingoAudio.playCoinFlip();
   timers.coinFlip = setTimeout(() => {
     setState({ tie: { ...state.tie, coinPhase: "result" } });
-    if (window.BingoAudio) BingoAudio.playReveal();
+    celebrateWinner(winner);
   }, 3400);
 }
 
@@ -1183,19 +1027,18 @@ function spinWheel() {
     const c = state.tie;
     if (!c || c.mode !== "wheel") return;
     setState({ tie: { ...c, wheelPhase: "result" } });
-    if (window.BingoAudio) (c.retry ? BingoAudio.playRetry() : BingoAudio.playReveal());
+    if (c.retry) {
+      if (window.BingoAudio) BingoAudio.playRetry();
+    } else {
+      celebrateWinner(c.wheelWinner);
+    }
   }, bDur * 1000 + 150);
 }
 
 function closeTie() {
   clearTimers("coinFlip");
-  const t = state.tie;
-  const winner = t?.coinWinner || t?.wheelWinner;
-  const newPWin = { ...state.pWin };
-  // O desempate reduz para 1 ganhador; o botão "Confirmar" aparece em seguida
-  // no card do prêmio — a celebração só acontece após confirmar.
-  if (winner && t?.prizeId) newPWin[t.prizeId] = [winner];
-  setState({ tie: null, pWin: newPWin });
+  // Fecha o modal e volta ao painel; a lista de nomes fica intacta para a próxima rodada.
+  setState({ tie: null });
 }
 
 // ── I: Event listeners ────────────────────────────────────────────────────────
@@ -1207,18 +1050,15 @@ document.addEventListener("click", e => {
   switch (a) {
     case "draw":         draw(); break;
     case "reset":        reset(); break;
-    case "add-winner":   addWinner(btn.dataset.prize); break;
-    case "remove-winner": removeWinner(btn.dataset.prize, btn.dataset.name); break;
-    case "start-tie":    startTie(btn.dataset.prize); break;
-    case "pick-tab":     setState({ selGroupIdx: +v, selPrizeId: PRIZE_GROUPS[+v].items[0].id }); break;
-    case "pick-prize":   setState({ selPrizeId: v }); break;
+    case "add-player":   addPlayer(); break;
+    case "remove-player": removePlayer(btn.dataset.name); break;
+    case "start-tie":    startTie(btn.dataset.mode); break;
     case "pick-mode":    pickMode(v); break;
     case "coin-pick":    coinPick(v); break;
     case "coin-flip":    coinFlip(); break;
     case "back-to-menu": backToMenu(); break;
     case "spin-wheel":   spinWheel(); break;
     case "close-tie":    closeTie(); break;
-    case "confirm-prize": confirmPrize(btn.dataset.prize); break;
     case "toggle-sound":
       if (window.BingoAudio) {
         const turningOn = BingoAudio.isMuted();
@@ -1243,17 +1083,21 @@ document.addEventListener("click", e => {
   }
 });
 
-// Prize winner input: update pInp without re-rendering
+// Tiebreaker name input: update playerInput without re-rendering (keeps focus).
+// Live-toggle the ✓ button color so it tracks whether there's text to add.
 document.addEventListener("input", e => {
-  const inp = e.target.closest("[data-prize-input]");
-  if (inp) { pInp[inp.dataset.prizeInput] = inp.value; return; }
+  const inp = e.target.closest("[data-player-input]");
+  if (!inp) return;
+  playerInput = inp.value;
+  const addBtn = inp.parentElement?.querySelector('[data-action="add-player"]');
+  if (addBtn) addBtn.style.background = playerInput.trim() ? C.olive : "var(--color-disabled)";
 });
 
-// Enter in prize winner input
+// Enter in the tiebreaker name input adds the name
 document.addEventListener("keydown", e => {
   if (e.key === "Enter") {
-    const inp = e.target.closest("[data-prize-input]");
-    if (inp && pInp[inp.dataset.prizeInput]?.trim()) { addWinner(inp.dataset.prizeInput); return; }
+    const inp = e.target.closest("[data-player-input]");
+    if (inp && playerInput.trim()) { addPlayer(); return; }
   }
 });
 
